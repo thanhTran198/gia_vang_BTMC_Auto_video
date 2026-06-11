@@ -28,7 +28,8 @@ jobs:
       - name: Install python packages
         run: |
           pip install --upgrade pip
-          pip install curl_cffi beautifulsoup4 requests pillow edge-tts
+          pip install curl_cffi beautifulsoup4 requests pillow edge-tts fake-useragent
+          pip install -r requirements.txt
 
       - name: Run script
         run: python main.py

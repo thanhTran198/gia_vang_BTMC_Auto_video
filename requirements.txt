@@ -3,3 +3,4 @@ beautifulsoup4
 requests
 Pillow
 edge-tts
+fake-useragent
