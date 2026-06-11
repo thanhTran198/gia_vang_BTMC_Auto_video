@@ -590,6 +590,11 @@ try:
     now = datetime.now(VN_TZ).strftime("%d/%m/%Y %H:%M")
 
     lines = crawl_btmc()
+
+    if lines is None:
+        print("❌ Không lấy được dữ liệu BTMC")
+        sys.exit(1)
+
     now_how  = datetime.now(VN_TZ).strftime("%H") 
     # now_how = 17
     if 10 <= int(now_how) < 16:
