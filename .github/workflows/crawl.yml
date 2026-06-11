@@ -1,0 +1,50 @@
+name: Crawl BTMC Gold Price
+
+permissions:
+  contents: write
+
+on:
+  schedule:
+    - cron: "0 23,4,11 * * *"   # 06:00 – 11:00 – 18:00 VN
+  workflow_dispatch:
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install system packages
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Install python packages
+        run: |
+          pip install --upgrade pip
+          pip install curl_cffi beautifulsoup4 requests pillow edge-tts
+
+      - name: Run script
+        run: python main.py
+
+      - name: Commit result
+        run: |
+          git config --global user.name "github-actions"
+          git config --global user.email "actions@github.com"
+          git add gia_goc.txt final.mp4 .keepalive || true
+          git commit -m "Update price $(date -u '+%Y-%m-%d %H:%M UTC')" || echo "No change"
+          git push
+
+      - name: Keep repo active
+        if: always()
+        run: |
+          echo "keep-alive $(date -u)" > .keepalive
+          git add .keepalive
+          git commit -m "keep alive" || echo "no keepalive change"
+          git push
