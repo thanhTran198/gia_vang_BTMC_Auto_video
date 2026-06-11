@@ -1,4 +1,5 @@
 from curl_cffi import requests, CurlMime
+from fake_useragent import UserAgent
 from bs4 import BeautifulSoup
 import re
 from datetime import datetime, timezone, timedelta
@@ -35,10 +36,11 @@ INPUT_FILE = "vang.jpg"
 OUTPUT_DIR = "output_crops"
 WIDTH, HEIGHT = 1200, 630
 IMAGE_NAME = "gold_btmc_today.png"
-# FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-FONT_PATH = r"C:\Windows\Fonts\arialbd.ttf"
+FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+# FONT_PATH = r"C:\Windows\Fonts\arialbd.ttf"
 
 os.makedirs(OUTPUT_DIR, exist_ok=True)
+ua = UserAgent()
 
 def notify_telegram(msg):
     BOT_TOKEN = "8444061833:AAF4hDbZsSxVfzejqdm3QLhBMkxSi0UvtJs"
@@ -98,8 +100,20 @@ def crawl_btmc(max_retries=3):
 
             r = requests.get(
                 URL,
-                impersonate="chrome",
-                timeout=60
+                impersonate=random.choice([
+                    "chrome",
+                    "chrome131",
+                    "chrome136",
+                    "edge101"
+                ]),
+                headers={
+                    "User-Agent": ua.random,
+                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+                    "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8",
+                    "Cache-Control": "no-cache",
+                    "Pragma": "no-cache"
+                },
+                timeout=120
             )
 
             if r.status_code != 200:
