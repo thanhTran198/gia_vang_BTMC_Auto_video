@@ -36,8 +36,8 @@ INPUT_FILE = "vang.jpg"
 OUTPUT_DIR = "output_crops"
 WIDTH, HEIGHT = 1200, 630
 IMAGE_NAME = "gold_btmc_today.png"
-FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-# FONT_PATH = r"C:\Windows\Fonts\arialbd.ttf"
+# FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+FONT_PATH = r"C:\Windows\Fonts\arialbd.ttf"
 
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 ua = UserAgent()
@@ -115,6 +115,8 @@ def crawl_btmc(max_retries=3):
                 },
                 timeout=120
             )
+            print(r.status_code)
+            print(r.text[:500])
 
             if r.status_code != 200:
                 raise Exception(f"Status code: {r.status_code}")
