@@ -596,8 +596,8 @@ try:
         sys.exit(1)
 
     now_how  = datetime.now(VN_TZ).strftime("%H") 
-    # now_how = 17
-    if 10 <= int(now_how) < 16:
+    now_how = 17
+    if 10 <= int(now_how) < 18:
         #time tao video
         print(True)
         create_video()
