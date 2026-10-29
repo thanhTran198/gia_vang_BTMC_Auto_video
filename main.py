@@ -30,7 +30,7 @@ SHOPEE_1 = "https://s.shopee.vn/805ImivEO0"
 SHOPEE_2 = "https://s.shopee.vn/BMR9kO1sv"
 
 PAGE_ID = "727393587127578"
-TOKEN = "EAAKFCBBvO9gBRmJvAGBNguixipCAJbjYVAlm17ZA9ruWw0BMAOzh2FTZASAf0hJazeOJTBs603dPN297mluTiqDOhpaT80vjHEfZAS5OhFmrbzKUwgPVGt7IZBYo6J608yWMcFPh8a2UFVZB09DFdVekVUyxMsqTUPlofEOSvf3ctZC9ZC2fpVyPVFHfbbUx5VfbsY2uP5ZARGJqrYCU8DVF"
+TOKEN = "EAAKFCBBvO9gBS1ZATSH0vN2bZAc0muY9hWFa7K7xRCEriJrWS6ZCWyveqyl3a1UGwVfdcUwnrcErNEYXJsBookrPNzLuxyf40bUqHKvpA4F7CgmZCGeOyVnnRsUvsAkYjulXjHCQVbTdxnHBUUTCVl52kJLF7qtRMCYUkLZClwxknww14OW6VKPxWZCsxbALf21gRXJZC0ZCdt73wLa8hTAE"
 
 INPUT_FILE = "vang.jpg"
 OUTPUT_DIR = "output_crops"
@@ -91,6 +91,22 @@ def check_fb_token_and_notify():
 def is_price(x):
     return re.fullmatch(r"[\d.,]+|Liên hệ", x or "") is not None
 
+
+def chuan_hoa_gia_theo_loai(gia_str, la_vang=True):
+    """Tự động chuẩn hóa giá đầy đủ chữ số cho Vàng (*1000) và Bạc (*100)"""
+    if not gia_str or "Liên hệ" in gia_str:
+        return "Liên hệ"
+    try:
+        so_sach = float(gia_str.replace(".", "").replace(",", ".").strip())
+        if la_vang:
+            gia_VND = int(so_sach * 1000)
+        else:
+            gia_VND = int(so_sach * 1000)
+        return f"{gia_VND:,}".replace(",", ".")
+    except Exception:
+        return gia_str
+
+
 def crawl_btmc(max_retries=3):
     attempt = 0
 
@@ -100,20 +116,17 @@ def crawl_btmc(max_retries=3):
 
             r = requests.get(
                 URL,
-                impersonate=random.choice([
-                    "chrome",
-                    "chrome131",
-                    "chrome136",
-                    "edge101"
-                ]),
+                impersonate=random.choice(
+                    ["chrome", "chrome131", "chrome136", "edge101"]
+                ),
                 headers={
                     "User-Agent": ua.random,
                     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
                     "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8",
                     "Cache-Control": "no-cache",
-                    "Pragma": "no-cache"
+                    "Pragma": "no-cache",
                 },
-                timeout=120
+                timeout=120,
             )
             print(r.status_code)
             print(r.text[:500])
@@ -132,23 +145,70 @@ def crawl_btmc(max_retries=3):
                     if c.get_text(strip=True)
                 ]
 
+                if not cols:
+                    continue
+
+                # === KIỂM TRA ĐIỀU KIỆN DỪNG: CẮT BỎ TỪ BẠC THỎI VRTL Ag TRỞ XUỐNG ===
+                # Nếu phát hiện thấy cụm từ khóa này ở cột tên, vòng lặp sẽ dừng ngay lập tức
+                if "BẠC THỎI BẠC RỒNG THĂNG LONG" in cols[0].upper():
+                    print(
+                        f"🛑 Đã chạm điểm dừng chặn: {cols[0]}. Bỏ qua toàn bộ dòng phía dưới."
+                    )
+                    break
+
                 if len(cols) == 4 and is_price(cols[2]) and is_price(cols[3]):
                     ten, loai, mua, ban = cols
-                    lines.append(f"{ten} | {loai} | Mua: {mua} | Bán: {ban}")
+
+                    ten = (
+                        ten.replace("999.9 (24k)", "")
+                        .replace("99.9 (24k)", "")
+                        .strip()
+                    )
+                    loai = (
+                        loai.replace("999.9 (24k)", "")
+                        .replace("99.9 (24k)", "")
+                        .strip()
+                    )
+
+                    la_vang = "BẠC" not in ten.upper()
+                    mua_full = chuan_hoa_gia_theo_loai(mua, la_vang=la_vang)
+                    ban_full = chuan_hoa_gia_theo_loai(ban, la_vang=la_vang)
+
+                    if loai:
+                        lines.append(
+                            f"{ten} | {loai} | Mua: {mua_full} | Bán: {ban_full}"
+                        )
+                    else:
+                        lines.append(
+                            f"{ten} | Mua: {mua_full} | Bán: {ban_full}"
+                        )
 
                 elif len(cols) == 3 and is_price(cols[1]) and is_price(cols[2]):
                     ten, mua, ban = cols
-                    lines.append(f"{ten} | Mua: {mua} | Bán: {ban}")
+
+                    ten = (
+                        ten.replace("999.9 (24k)", "")
+                        .replace("99.9 (24k)", "")
+                        .strip()
+                    )
+
+                    la_vang = "BẠC" not in ten.upper()
+                    mua_full = chuan_hoa_gia_theo_loai(mua, la_vang=la_vang)
+                    ban_full = chuan_hoa_gia_theo_loai(ban, la_vang=la_vang)
+                    lines.append(f"{ten} | Mua: {mua_full} | Bán: {ban_full}")
 
             if not lines:
                 raise Exception("Không lấy được dữ liệu giá")
 
-            # ===== GHI FILE =====
-            with open("gia_goc.txt", "w", encoding="utf-8") as f:
+            # ===== GHI FILE (Ngang hàng main.py) =====
+            current_dir = os.path.dirname(os.path.abspath(__file__))
+            file_path = os.path.join(current_dir, "gia_goc.txt")
+
+            with open(file_path, "w", encoding="utf-8") as f:
                 for line in lines:
                     f.write(line + "\n")
 
-            print("✅ Lấy giá thành công")
+            print(f"✅ Lấy giá thành công và lưu tại: {file_path}")
             return lines
 
         except Exception as e:
@@ -161,6 +221,7 @@ def crawl_btmc(max_retries=3):
             else:
                 print("🚫 Thử 3 lần thất bại")
                 return None
+
 
 def format_text(lines):
     out = []
@@ -263,132 +324,188 @@ def create_image():
     return output_file
 
 
+
 def create_video():
-    print("đang tạo video......")
+    print("đang tạo video đầy đủ nội dung......")
     today = datetime.now(VN_TZ).strftime("%d/%m/%Y")
 
-    with open("gia_goc.txt", "r", encoding="utf-8") as f:
-        file_contents = f.read().strip()
+    current_dir = os.path.dirname(os.path.abspath(__file__))
+    file_goc_path = os.path.join(current_dir, "gia_goc.txt")
 
-    cut_keyword = "BẠC MIẾNG PHÚ QUÝ"
-    if cut_keyword in file_contents:
-        file_content = file_contents.split(cut_keyword)[0].strip()
+    if not os.path.exists(file_goc_path):
+        print(f"❌ Không tìm thấy file {file_goc_path}. Dừng tiến trình video.")
+        return
 
-    text = f"Giá vàng hôm nay. {today}\n" + file_content
+    with open(file_goc_path, "r", encoding="utf-8") as f:
+        lines = f.readlines()
 
-    # ===============================
+    # ==========================================
+    # CẤU TRÚC CHUỖI NỘI DUNG (AUDIO VÀ VIDEO ĐỒNG BỘ)
+    # ==========================================
+    audio_text = f"Giá vàng hôm nay, ngày {today}. Sau đây là thông tin chi tiết: "
+
+    video_text = f"GIÁ VÀNG HÔM NAY\nNgày: {today}\n"
+    video_text += "──────────────────────────────\n\n"
+
+    for line in lines:
+        line = line.strip()
+        if not line or "|" not in line:
+            continue
+
+        parts = [p.strip() for p in line.split("|")]
+        if len(parts) == 4:
+            ten_goc, loai, mua_raw, ban_raw = parts
+        elif len(parts) == 3:
+            ten_goc, mua_raw, ban_raw = parts
+        else:
+            continue
+
+        mua_so = mua_raw.replace("Mua:", "").strip()
+        ban_so = ban_raw.replace("Bán:", "").strip()
+
+        # Chỉ xử lý các sản phẩm VÀNG (Bỏ qua các dòng chứa chữ BẠC)
+        if "BẠC" not in ten_goc.upper():
+            # 1. Đưa vào giọng đọc AI
+            audio_text += f" Loại {ten_goc}. Giá mua vào là {mua_so} đồng, giá bán ra là {ban_so} đồng; "
+
+            # 2. Đưa vào chữ hiển thị trên màn hình video
+            video_text += f"🔸 {ten_goc}\n   Mua vào: {mua_so}\n   Bán ra: {ban_so}\n\n"
+
+    video_text += "──────────────────────────────\n"
+    video_text += "✨ Nhấn Follow kênh để nhận giá vàng mỗi ngày!"
+
+    # ==========================================
     # AUTO XUỐNG DÒNG CHUẨN (KHÔNG THÊM KHOẢNG TRẮNG)
-    # ===============================
+    # ==========================================
     def wrap_text(text, width=32):
         lines = []
         for paragraph in text.split("\n"):
             paragraph = paragraph.strip()
             if not paragraph:
+                lines.append("")
                 continue
             wrapped = textwrap.fill(
                 paragraph,
                 width=width,
                 break_long_words=False,
-                break_on_hyphens=False
+                break_on_hyphens=False,
             )
             lines.append(wrapped)
-
         return "\n".join(lines).replace("\r", "")
 
-    wrapped_text = wrap_text(text, 32)
+    wrapped_text = wrap_text(video_text, 32)
 
-    # ===============================
-    # TẠO AUDIO
-    # ===============================
-    async def create_audio_retry(text, audio_file, retry=5):
+    # ==========================================
+    # TẠO FILE AUDIO TỪ AUDIO_TEXT
+    # ==========================================
+    async def create_audio_retry(text_for_audio, audio_file, retry=5):
         for i in range(retry):
             try:
-                communicate = edge_tts.Communicate(text, "vi-VN-HoaiMyNeural")
+                communicate = edge_tts.Communicate(
+                    text_for_audio, "vi-VN-HoaiMyNeural"
+                )
                 await communicate.save(audio_file)
 
-                if os.path.exists(audio_file) and os.path.getsize(audio_file) > 0:
+                if (
+                    os.path.exists(audio_file)
+                    and os.path.getsize(audio_file) > 0
+                ):
                     print("Tạo audio thành công")
                     return
                 else:
                     raise Exception("File audio rỗng")
-
             except Exception as e:
                 print(f"Lỗi TTS lần {i+1}: {e}")
                 time.sleep(8)
-
         raise Exception("TTS thất bại sau nhiều lần thử")
 
-    asyncio.run(create_audio_retry(text, audio_file))
+    asyncio.run(create_audio_retry(audio_text, audio_file))
 
-    # ===============================
-    # LẤY ĐỘ DÀI AUDIO
-    # ===============================
+    # ==========================================
+    # LẤY ĐỘ DÀI AUDIO ĐỂ ĐỒNG BỘ VIDEO
+    # ==========================================
     probe = subprocess.run(
         [
-            "ffprobe", "-v", "error",
-            "-show_entries", "format=duration",
-            "-of", "json",
-            audio_file
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "json",
+            audio_file,
         ],
         capture_output=True,
-        text=True
+        text=True,
     )
-
     audio_duration = float(json.loads(probe.stdout)["format"]["duration"])
 
-    # ===============================
-    # GHI FILE TEXT
-    # ===============================
-    with open("text.txt", "w", encoding="utf-8", newline="\n") as f:
+    # ==========================================
+    # GHI FILE TEXT NẰM NGANG HÀNG MAIN.PY
+    # ==========================================
+    text_file_path = os.path.join(current_dir, "text.txt")
+    with open(text_file_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(wrapped_text.strip())
 
-    # ===============================
-    # RENDER VIDEO (ẢNH LÀM NỀN + CUỘN TỚI CUỐI RỒI DỪNG)
-    # ===============================
+    # ==========================================
+    # RENDER VIDEO CHUẨN 1080x1920 (HIỆU ỨNG CUỘN ĐỀU)
+    # ==========================================
+    # Thiết lập chữ cuộn từ dưới màn hình lên (y='h-t*28') để khớp với danh sách dài
     subprocess.run([
         "ffmpeg",
         "-y",
-        "-loop", "1",
-        "-i", "anh.png",
-        "-i", audio_file,
-        "-t", str(audio_duration),
-
+        "-loop",
+        "1",
+        "-i",
+        "anh.png",
+        "-i",
+        audio_file,
+        "-t",
+        str(audio_duration),
         "-filter_complex",
-        "[0:v]scale=1080:1920[v];"
-        "[v]drawtext="
-        "font='Arial':"
-        "textfile=text.txt:"
-        "fontcolor=white:"
-        "fontsize=48:"
-        "line_spacing=12:"
-        "box=1:"
-        "boxcolor=black@0.4:"
-        "boxborderw=30:"
-        "borderw=2:"
-        "bordercolor=black:"
-        "x=(w-text_w)/2:"
-        "y='if(lt((h/4)-(t*20), h-text_h-200), h-text_h-200, (h/4)-(t*20))'"
+        f"[0:v]scale=1080:1920[v];"
+        f"[v]drawtext="
+        f"font='Arial':"
+        f"textfile='{text_file_path}':"
+        f"fontcolor=white:"
+        f"fontsize=44:"
+        f"line_spacing=15:"
+        f"box=1:"
+        f"boxcolor=black@0.5:"
+        f"boxborderw=40:"
+        f"borderw=2:"
+        f"bordercolor=black:"
+        f"x=(w-text_w)/2:"
+        f"y='(h*0.3)-(t*28)'"  # Xuất phát tại 30% chiều cao (h*0.3), mỗi giây trôi qua cuộn lên 28px
+        f"[vout]",
+        "-map",
         "[vout]",
-
-        "-map", "[vout]",
-        "-map", "1:a:0",
-
-        "-c:v", "libx264",
-        "-preset", "veryfast",
-        "-crf", "23",
+        "-map",
+        "1:a:0",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "23",
         "-shortest",
-        "-pix_fmt", "yuv420p",
-        "-profile:v", "high",
-        "-level", "4.1",
-        "-movflags", "+faststart",
-
-        "-c:a", "aac",
-        "-b:a", "128k",
-
-        output_video
+        "-pix_fmt",
+        "yuv420p",
+        "-profile:v",
+        "high",
+        "-level",
+        "4.1",
+        "-movflags",
+        "+faststart",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        output_video,
     ])
 
-    print("Hoàn thành:", output_video)
+    print("Hoàn thành tạo video đầy đủ nội dung:", output_video)
+
 
 def get_comment(link_sp, link_sale):
     hooks = [
@@ -596,7 +713,7 @@ try:
         sys.exit(1)
 
     now_how  = datetime.now(VN_TZ).strftime("%H") 
-    now_how = 17
+    # now_how = 9
     if 10 <= int(now_how) < 18:
         #time tao video
         print(True)
